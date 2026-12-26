@@ -14,7 +14,7 @@ Related services: [UMANG](https://web.umang.gov.in/) aggregates government servi
 
 ## Live functionality
 
-- AI-style journey builder: input plain-language task descriptions; deterministic mock extraction returns editable structured stop data with a loading state. Known sample journeys and custom sequential tasks are supported.
+- Goal builder with sample matching and sequential text parsing. An optional browser LanguageModel drafts tasks and dependencies on devices where the model is already available. Review all AI output. Hours and durations are editable estimates.
 - Constraint scheduling: evaluates visit windows, available days, travel, expected queues, user time budget, and predecessor dependencies; searches valid visit orders and schedules within seven calendar days.
 - Document checklist that blocks recommendations when required items are missing.
 - Delay and office closure simulator with immediate recalculation.
@@ -22,7 +22,15 @@ Related services: [UMANG](https://web.umang.gov.in/) aggregates government servi
 - Local session persistence, exportable plain-text plan and confirmation checklist.
 - Responsive layout and keyboard-friendly input controls.
 
-**Data is illustrative**, not scraped or live. Sample timings and document lists are deliberately marked as assumptions. Users must confirm requirements with the real providers. Processing is entirely in the browser. No user accounts or documents are uploaded. No government affiliation. The mock AI is explicitly labeled: it is not a real LLM integration; there are no API keys.
+**Data is illustrative**, not scraped or live. Sample timings and document lists are deliberately marked as assumptions. Users must confirm requirements with the real providers. Processing is entirely in the browser. No user accounts or documents are uploaded. No government affiliation. The scheduler uses explicit rules. Only the optional on-device drafting button uses a generative model. No external API keys are used.
+
+## Reviewer walkthrough
+
+1. Reset the scholarship demo. At 9:55 the two required records leave too little time for submission. Open **Show the calculation** to see why the desk would finish ten minutes late.
+2. Apply 9:45. The solver checks the latest minute that fits all stops on that date. Finishing exactly at closing leaves zero margin. Change availability to try an earlier departure.
+3. In Documents, uncheck Photo ID. See which offices and downstream steps are blocked. Restore it and test a closure in What if?
+4. Click a dependency card to edit office assumptions. The map groups independent tasks by depth. Each card lists its exact prerequisites.
+5. New goal offers rules-based drafting everywhere and optional local AI where supported. Sample buttons replace the current route.
 
 ## Run
 
@@ -44,7 +52,11 @@ Natural language -> mockAI (scenario matching / sequential parse)
                     -> feasible/multi-day/blocked + actionable results
 ```
 
-The solver enumerates feasible stop orders (maximum seven stops in the UI), accounts for each dependency and chooses earliest finishing schedule. Missing requirements are blockers, not guessed facts. For production, replace simulated assumptions with sourced official service data and the mock parser with a validated schema-constrained LLM. Availability is checked for up to seven days.
+The solver enumerates feasible stop orders (maximum seven stops in the UI), accounts for each dependency and chooses earliest finishing schedule. Missing requirements are blockers, not guessed facts. For production, replace simulated assumptions with sourced official service data and evaluate model accuracy on representative goals. Availability is checked for up to seven days.
+
+## Model and solver limits
+
+The browser model is optional and must already be installed. It does not look up real policies. Travel times are per destination, closures apply throughout the search and the solver assumes a completed task makes its output available immediately. This demo cannot verify processing delays or appointment availability.
 
 ## Vibe Log
 
@@ -52,11 +64,12 @@ The solver enumerates feasible stop orders (maximum seven stops in the UI), acco
 
 | Step | What we asked AI to do | What was reviewed/changed |
 |---|---|---|
+| Reviewer redesign | Explain the missed cutoff visually | Added an interactive dependency map, minute-by-minute evidence, latest departure search and optional local drafting |
 | Research | Check similar government service directories and appointment tools, identify a differentiated workflow | Selected cross-service journey preflight; avoided claiming absolute global novelty |
 | Design | Create a simple, responsive civic-service planner | Centered feasibility and editable assumptions; removed need for account and live data |
 | Architecture | Separate structured journey extraction from scheduling | Deterministic mock instead of paid or inaccessible model; no secret keys |
 | Coding | Implement precedence constraints, date windows, delays, closures, document readiness and exports | Explicit blocked states; prototypes use fictional/illustrative schedules |
-| Validation | Test routes, missing docs, closures, weekends, split-day planning, cycles and extraction | 7 algorithm tests; production TypeScript and Vite build |
+| Validation | Test routes, missing docs, closures, weekends, split-day planning, cycles and extraction | 9 scheduling and parsing tests; production TypeScript and Vite build |
 | Iteration | Add input editing, persistence, what-if controls and mobile layout | Preserved transparency that all assumptions need verification |
 
 The code was generated with AI assistance. The participant should review and understand it before submission and be ready to explain the scheduling algorithm, data assumptions, and limits to judges. The GitHub and Vercel URLs must be supplied in the competition portal only after actual publication; no fabricated links are included.
