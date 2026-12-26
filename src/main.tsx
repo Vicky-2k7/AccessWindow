@@ -1,3 +1,4 @@
+import {Desk} from "./desk.tsx"
 import { inspect } from "./engine.ts";
 import { draft, supported } from "./draft.ts";
 import React, { useState, useMemo, useEffect } from "react";
@@ -1039,4 +1040,4 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+function Root(){const [custom,C]=useState(false);return custom?<><button className="back" onClick={()=>C(false)}>← Service check</button><App/></>:<Desk custom={()=>C(true)}/>}createRoot(document.getElementById("root")!).render(<Root/>);
