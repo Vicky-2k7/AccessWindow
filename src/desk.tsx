@@ -39,6 +39,13 @@ export function Desk({ custom }: { custom: () => void }) {
     [simple, S] = useState(false),
     [marked, Mark] = useState<string[]>([]),
     [checking, C] = useState(false);
+  const [state, change] = useState("sample"),
+    [checks, count] = useState(0);
+  function edit(value: string) {
+    Q(value);
+    change("draft");
+    N("Choose a service below or submit your own wording.");
+  }
   const speech =
     (window as any).SpeechRecognition ||
     (window as any).webkitSpeechRecognition;
@@ -47,7 +54,7 @@ export function Desk({ custom }: { custom: () => void }) {
     try {
       const engine = new speech();
       engine.lang = ["en-IN", "hi-IN", "te-IN"][lang];
-      engine.onresult = (e: any) => Q(e.results[0][0].transcript);
+      engine.onresult = (e: any) => edit(e.results[0][0].transcript);
       engine.onerror = () => N("Microphone unavailable. Type your goal.");
       engine.start();
     } catch {
@@ -73,16 +80,28 @@ export function Desk({ custom }: { custom: () => void }) {
     U({ ...opt, ...o });
   }
   async function run(value: string) {
+    if (busy || !value.trim()) return;
     B(true);
+    change("checking");
+    N("Checking the four reviewed services…");
     Q(value);
     try {
-      const r = await retrieve(value, offline);
+      const r = await Promise.race([
+        retrieve(value, offline),
+        new Promise<"timeout">((resolve) =>
+          setTimeout(() => resolve("timeout"), 4500),
+        ),
+      ]).then((v) => (v === "timeout" ? retrieve(value, true) : v));
       if (!r) {
+        change("unknown");
         N(
-          "No clear match. The previous example remains below. Choose a service or use Custom route.",
+          "No single supported service matched. Choose one of the four options or use Custom route.",
         );
         return;
       }
+      change("found");
+      count((v) => v + 1);
+      requestAnimationFrame(() => document.getElementById("checked")?.focus());
       Mark([]);
       C(false);
       I(r.id);
@@ -225,8 +244,9 @@ export function Desk({ custom }: { custom: () => void }) {
             <input
               maxLength={240}
               aria-label="Public service goal"
+              readOnly={busy}
               value={q}
-              onChange={(e) => Q(e.target.value)}
+              onChange={(e) => edit(e.target.value)}
             />
             <button className="solid" disabled={busy || !q.trim()}>
               {busy ? "Checking…" : ["Check with AI →", "जाँचें →", "తనిఖీ →"][lang]}
@@ -241,7 +261,7 @@ export function Desk({ custom }: { custom: () => void }) {
             {services.map((x, i) => (
               <button
                 disabled={busy}
-                aria-pressed={i === id}
+                aria-pressed={i === id && ["sample", "found"].includes(state)}
                 key={i}
                 onClick={() => run(goals[i])}
               >
@@ -270,419 +290,469 @@ export function Desk({ custom }: { custom: () => void }) {
             <span role="status">{note}</span>
           </div>
         </div>
-        <div className="summary">
-          <div>
-            <small>{s.dept}</small>
-            <h2>{s.title}</h2>
+        {state === "unknown" && (
+          <div className="surface" role="alert">
+            <h2>We couldn’t verify that goal</h2>
             <p>
-              {s.facts[focus]}{" "}
-              <a href={s.url} target="_blank" rel="noreferrer">
-                Official guidance ↗
-              </a>
+              “{q}” needs clarification or falls outside these four services.
+              For example, specify a duplicate licence or income certificate. No
+              route was generated.
             </p>
-            <div
-              className="steps"
-              role="group"
-              aria-label="Prerequisites flow into filing"
-            >
-              {graph.ordered.map(({ id: i, needs }) => (
+            <button onClick={custom}>Build my own route →</button>
+          </div>
+        )}
+        {(state === "sample" || state === "found") && (
+          <>
+            {state === "found" && (
+              <div
+                className="live receipt"
+                tabIndex={-1}
+                role="status"
+                id="checked"
+                key={checks}
+              >
+                <strong>
+                  ✓ Check {checks} complete · {s.title}
+                </strong>
+                <p>
+                  “{q}” · {result.total} combinations tested.{" "}
+                  {s.docs.length
+                    ? s.docs.length + " checklist items."
+                    : "See portal requirements."}
+                </p>
                 <button
-                  aria-pressed={detail === i}
-                  onClick={() => D(i)}
-                  key={i}
+                  onClick={() => {
+                    T("Documents");
+                    requestAnimationFrame(() =>
+                      document.querySelector("#work")?.scrollIntoView(),
+                    );
+                  }}
                 >
-                  <small>
-                    {needs.length ? "AFTER 1 + 2" : "CAN START NOW"}
-                  </small>
-                  <strong>
-                    {i + 1}. {s.tasks[i]}
-                  </strong>
+                  Review my documents ↓
+                </button>
+              </div>
+            )}
+            <div className="summary">
+              <div>
+                <small>{s.dept}</small>
+                <h2>{s.title}</h2>
+                <p>
+                  {s.facts[focus]}{" "}
+                  <a href={s.url} target="_blank" rel="noreferrer">
+                    Official guidance ↗
+                  </a>
+                </p>
+                <div
+                  className="steps"
+                  role="group"
+                  aria-label="Prerequisites flow into filing"
+                >
+                  {graph.ordered.map(({ id: i, needs }) => (
+                    <button
+                      aria-pressed={detail === i}
+                      onClick={() => D(i)}
+                      key={i}
+                    >
+                      <small>
+                        {needs.length ? "AFTER 1 + 2" : "CAN START NOW"}
+                      </small>
+                      <strong>
+                        {i + 1}. {s.tasks[i]}
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+                <p>
+                  <strong>{s.tasks[detail]} · </strong>
+                  {detail === 2
+                    ? "Both checks must finish before submission in this model."
+                    : "Either check can start first. A single traveller does them in sequence."}{" "}
+                  {plan && (
+                    <>
+                      Longest dependency chain by task time:{" "}
+                      {graph.path.map((i) => i + 1).join(" → ")} (
+                      {graph.minutes} min).
+                    </>
+                  )}
+                </p>
+                <button
+                  onClick={() => {
+                    T("Official sources");
+                    requestAnimationFrame(() =>
+                      document.querySelector("#work")?.scrollIntoView(),
+                    );
+                  }}
+                >
+                  Check requirements ↓
+                </button>{" "}
+                <span className="fine">
+                  {checking
+                    ? marked.length + " / " + s.docs.length + " checked"
+                    : "Sample assumes documents ready"}
+                </span>
+              </div>
+              <aside aria-live="polite">
+                <small>SIMULATED WEEK · {modes[mode]}</small>
+                <h2>
+                  {plan ? "Finish " + stamp(plan.finish) : "No route fits"}
+                </h2>
+                {plan ? (
+                  <>
+                    <p>
+                      {id === 0 &&
+                      base.events.length === 3 &&
+                      base.events[1].at >= 1440
+                        ? "The income check misses noon. "
+                        : ""}
+                      {base.events.length === 3
+                        ? base.conflicts
+                          ? "Office-first finishes " + stamp(base.finish) + "."
+                          : "Office-first finishes " + stamp(base.finish) + "."
+                        : "The office-first route cannot finish this week."}{" "}
+                      {plan.visits} {plan.visits === 1 ? "trip" : "trips"} · ₹
+                      {plan.cost} travel.
+                    </p>
+                    {data && (
+                      <div className="stats">
+                        {[
+                          [diff + " h", "Earlier"],
+                          ["₹" + (base.cost - plan.cost), "Fare saved"],
+                          [base.visits - plan.visits, "Trips avoided"],
+                        ].map(([v, l]) => (
+                          <span key={l}>
+                            <b>{v}</b>
+                            {l}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p>
+                    {result.issues.join(" • ")}.{" "}
+                    {missing
+                      ? "Complete the Documents checklist."
+                      : "Review your limits below."}
+                  </p>
+                )}
+                {id !== 3 && (
+                  <button
+                    onClick={() => {
+                      patch({ delay: opt.delay ? 0 : 30 });
+                      T("Journey");
+                    }}
+                  >
+                    {opt.delay
+                      ? "Remove queue delay"
+                      : "Add 30 min at counter 2"}
+                  </button>
+                )}{" "}
+                <button
+                  onClick={() => {
+                    U(defaults);
+                    C(false);
+                    Mark([]);
+                    M(0);
+                    T("Journey");
+                  }}
+                >
+                  Reset
+                </button>
+              </aside>
+            </div>
+            <div className="row menu">
+              {tabs.map((t) => (
+                <button
+                  key={t}
+                  aria-pressed={t === tab}
+                  onClick={() => {
+                    T(t);
+                    requestAnimationFrame(() =>
+                      document.querySelector("#work")?.scrollIntoView(),
+                    );
+                  }}
+                >
+                  {
+                    [
+                      t,
+                      ["यात्रा", "तुलना", "बदलाव", "दस्तावेज़", "स्रोत", "विश्लेषण"][
+                        tabs.indexOf(t)
+                      ],
+                      ["ప్రయాణం", "పోలిక", "మార్పులు", "పత్రాలు", "ఆధారాలు", "విశ్లేషణ"][
+                        tabs.indexOf(t)
+                      ],
+                    ][lang]
+                  }
                 </button>
               ))}
             </div>
-            <p>
-              <strong>{s.tasks[detail]} · </strong>
-              {detail === 2
-                ? "Both checks must finish before submission in this model."
-                : "Either check can start first. A single traveller does them in sequence."}{" "}
-              {plan && (
+            <section className="surface" id="work">
+              {tab === "What if?" && (
+                <div role="status" className="live">
+                  {plan
+                    ? stamp(plan.finish) +
+                      " · ₹" +
+                      plan.cost +
+                      " · " +
+                      plan.visits +
+                      " physical stops"
+                    : result.issues.join(" · ")}{" "}
+                  · {result.count} feasible combinations
+                </div>
+              )}
+
+              {tab === "Documents" && (
                 <>
-                  Longest dependency chain by task time:{" "}
-                  {graph.path.map((i) => i + 1).join(" → ")} ({graph.minutes}{" "}
-                  min).
+                  <button onClick={() => C(!checking)}>
+                    {checking
+                      ? "Use sample readiness"
+                      : "Require checked documents"}
+                  </button>
+                  <Papers
+                    key={id}
+                    id={id}
+                    light={lite}
+                    marked={marked}
+                    toggle={(d) => {
+                      C(true);
+                      Mark(
+                        marked.includes(d)
+                          ? marked.filter((x) => x !== d)
+                          : [...marked, d],
+                      );
+                    }}
+                  />
                 </>
               )}
-            </p>
-            <button
-              onClick={() => {
-                T("Official sources");
-                requestAnimationFrame(() =>
-                  document.querySelector("#work")?.scrollIntoView(),
-                );
-              }}
-            >
-              Check requirements ↓
-            </button>{" "}
-            <span className="fine">
-              {checking
-                ? marked.length + " / " + s.docs.length + " checked"
-                : "Sample assumes documents ready"}
-            </span>
-          </div>
-          <aside aria-live="polite">
-            <small>SIMULATED WEEK · {modes[mode]}</small>
-            <h2>{plan ? "Finish " + stamp(plan.finish) : "No route fits"}</h2>
-            {plan ? (
-              <>
-                <p>
-                  {id === 0 &&
-                  base.events.length === 3 &&
-                  base.events[1].at >= 1440
-                    ? "The income check misses noon. "
-                    : ""}
-                  {base.events.length === 3
-                    ? base.conflicts
-                      ? "Office-first finishes " + stamp(base.finish) + "."
-                      : "Office-first finishes " + stamp(base.finish) + "."
-                    : "The office-first route cannot finish this week."}{" "}
-                  {plan.visits} {plan.visits === 1 ? "trip" : "trips"} · ₹
-                  {plan.cost} travel.
-                </p>
-                {data && (
-                  <div className="stats">
-                    {[
-                      [diff + " h", "Earlier"],
-                      ["₹" + (base.cost - plan.cost), "Fare saved"],
-                      [base.visits - plan.visits, "Trips avoided"],
-                    ].map(([v, l]) => (
-                      <span key={l}>
-                        <b>{v}</b>
-                        {l}
+              {tab === "Service analytics" && <Admin />}
+              {tab === "Journey" && (
+                <>
+                  <h2>Your route · {modes[mode]}</h2>
+                  {plan?.events.map((e) => (
+                    <div className="event" key={e.i}>
+                      <b>
+                        {stamp(e.at)} – {time(e.end)}
+                      </b>
+                      <span>{s.tasks[e.i]}</span>
+                      <span>
+                        {e.mode} · {e.travel} min travel · {e.wait} min wait ·{" "}
+                        {e.end - e.at - e.wait} min work
                       </span>
+                    </div>
+                  ))}
+                  {!plan && (
+                    <button onClick={() => T("What if?")}>Adjust limits</button>
+                  )}
+                  <div className="row">
+                    <button disabled={!plan} onClick={download}>
+                      Download offline plan ↓
+                    </button>
+                    <b>Feasibility {score}/100</b>
+                  </div>
+                  <p>
+                    {!plan
+                      ? "A blocker sets the score to zero."
+                      : "Start at 100. Subtract 15 for estimated hours, 20 for unchecked paperwork and 10 per missed window (up to 30)."}{" "}
+                    This is a planning checklist score, not a probability.
+                  </p>
+                  <p>
+                    {result.count} of {result.total} orders and travel
+                    combinations fit. Home means preparing or checking records
+                    already held. Office hours, accessible rides, travel and
+                    queue times are simulated. The route ends at filing, not
+                    approval.
+                  </p>
+                  <details>
+                    <summary>Show the original route and assumptions</summary>
+                    {base.events.map((e) => (
+                      <p key={e.i}>
+                        {s.tasks[e.i]} · {stamp(e.at)} to {time(e.end)} ·{" "}
+                        {e.mode}
+                      </p>
+                    ))}
+                    <p>
+                      The comparison visits both preparation counters in order.
+                      Counter 1 closes at 1 PM and counter 2 at noon. An at-home
+                      check of record 2 adds three hours for retrieval in this
+                      example, except for Udyam. Weekend counters close. The
+                      step-free ride costs ₹45 extra per trip and uses 60% of
+                      the standard travel time. {base.issues.join(". ")}
+                    </p>
+                  </details>
+                </>
+              )}
+              {tab === "Compare" && (
+                <>
+                  <h2>Choose a route</h2>
+                  <p>
+                    {data
+                      ? "Compared with office-first: " +
+                        (base.km - plan.km) +
+                        " km avoided · " +
+                        (base.conflicts - plan.conflicts) +
+                        " fewer window conflicts."
+                      : "No complete comparison available."}{" "}
+                    Equal results mean the same route wins multiple goals.
+                  </p>
+                  {modes.map((m, i) => {
+                    const a = result.best[i];
+                    return (
+                      <button
+                        className="event"
+                        key={i}
+                        aria-pressed={mode === i}
+                        disabled={!a}
+                        onClick={() => M(i)}
+                      >
+                        <strong>{m}</strong>
+                        {a ? (
+                          <>
+                            <span>
+                              {stamp(a.finish)} · ₹{a.cost}
+                            </span>
+                            <span>
+                              {a.visits} trips · {a.barriers} standard rides ·{" "}
+                              {a.km} km
+                            </span>
+                          </>
+                        ) : (
+                          "No route"
+                        )}
+                      </button>
+                    );
+                  })}
+                  <p>
+                    Fastest minimizes completion time. Cost and trips minimize
+                    their own totals. Accessible minimizes standard rides.
+                    Deadline margin penalizes each missed window by one day
+                    before comparing finish times.
+                  </p>
+                </>
+              )}
+              {tab === "What if?" && (
+                <>
+                  <h2>Test a change</h2>
+                  <p>
+                    Sample week starts Monday. Use the same daily hours each
+                    day. The slot applies only to an in-person final submission.
+                    Rejection simulates one extra day plus 30 minutes of rework.
+                  </p>
+                  <div className="fields">
+                    {(
+                      [
+                        "start",
+                        "end",
+                        "slot",
+                        "budget",
+                        "deadline",
+                        "travel",
+                        "km",
+                        "fare",
+                        "delay",
+                      ] as const
+                    ).map((k, i) => (
+                      <label key={k}>
+                        {
+                          [
+                            "Available from",
+                            "Finish by",
+                            "Final appointment",
+                            "Travel budget ₹",
+                            "Deadline day (1–7)",
+                            "Standard travel min",
+                            "One-way km",
+                            "Standard fare ₹",
+                            "Counter 2 queue min",
+                          ][i]
+                        }
+                        <input
+                          type={i < 3 ? "time" : "number"}
+                          value={i < 3 ? clock(opt[k]) : opt[k]}
+                          onChange={(e) => {
+                            if (i < 3 && !e.target.value) return;
+                            patch({
+                              [k]:
+                                i < 3
+                                  ? parseTime(e.target.value)
+                                  : Math.min(
+                                      k === "deadline" ? 7 : 100000,
+                                      Math.max(
+                                        k === "deadline" ? 1 : 0,
+                                        Math.floor(+e.target.value),
+                                      ),
+                                    ),
+                            });
+                          }}
+                        />
+                      </label>
                     ))}
                   </div>
-                )}
-              </>
-            ) : (
-              <p>
-                {result.issues.join(" • ")}.{" "}
-                {missing
-                  ? "Complete the Documents checklist."
-                  : "Review your limits below."}
-              </p>
-            )}
-            {id !== 3 && (
-              <button
-                onClick={() => {
-                  patch({ delay: opt.delay ? 0 : 30 });
-                  T("Journey");
-                }}
-              >
-                {opt.delay ? "Remove queue delay" : "Add 30 min at counter 2"}
-              </button>
-            )}{" "}
-            <button
-              onClick={() => {
-                U(defaults);
-                C(false);
-                Mark([]);
-                M(0);
-                T("Journey");
-              }}
-            >
-              Reset
-            </button>
-          </aside>
-        </div>
-        <div className="row menu">
-          {tabs.map((t) => (
-            <button
-              key={t}
-              aria-pressed={t === tab}
-              onClick={() => {
-                T(t);
-                requestAnimationFrame(() =>
-                  document.querySelector("#work")?.scrollIntoView(),
-                );
-              }}
-            >
-              {
-                [
-                  t,
-                  ["यात्रा", "तुलना", "बदलाव", "दस्तावेज़", "स्रोत", "विश्लेषण"][
-                    tabs.indexOf(t)
-                  ],
-                  ["ప్రయాణం", "పోలిక", "మార్పులు", "పత్రాలు", "ఆధారాలు", "విశ్లేషణ"][
-                    tabs.indexOf(t)
-                  ],
-                ][lang]
-              }
-            </button>
-          ))}
-        </div>
-        <section className="surface" id="work">
-          {tab === "What if?" && (
-            <div role="status" className="live">
-              {plan
-                ? stamp(plan.finish) +
-                  " · ₹" +
-                  plan.cost +
-                  " · " +
-                  plan.visits +
-                  " physical stops"
-                : result.issues.join(" · ")}{" "}
-              · {result.count} feasible combinations
-            </div>
-          )}
-
-          {tab === "Documents" && (
-            <>
-              <button onClick={() => C(!checking)}>
-                {checking
-                  ? "Use sample readiness"
-                  : "Require checked documents"}
-              </button>
-              <Papers
-                key={id}
-                id={id}
-                light={lite}
-                marked={marked}
-                toggle={(d) => {
-                  C(true);
-                  Mark(
-                    marked.includes(d)
-                      ? marked.filter((x) => x !== d)
-                      : [...marked, d],
-                  );
-                }}
-              />
-            </>
-          )}
-          {tab === "Service analytics" && <Admin />}
-          {tab === "Journey" && (
-            <>
-              <h2>Your route · {modes[mode]}</h2>
-              {plan?.events.map((e) => (
-                <div className="event" key={e.i}>
-                  <b>
-                    {stamp(e.at)} – {time(e.end)}
-                  </b>
-                  <span>{s.tasks[e.i]}</span>
-                  <span>
-                    {e.mode} · {e.travel} min travel · {e.wait} min wait ·{" "}
-                    {e.end - e.at - e.wait} min work
-                  </span>
-                </div>
-              ))}
-              {!plan && (
-                <button onClick={() => T("What if?")}>Adjust limits</button>
+                  <div className="row">
+                    {(
+                      [
+                        "holiday",
+                        "closed",
+                        "rejected",
+                        "missed",
+                        "stepFree",
+                        "missing",
+                      ] as const
+                    ).map((k, i) => (
+                      <label key={k}>
+                        <input
+                          type="checkbox"
+                          checked={opt[k]}
+                          onChange={() => patch({ [k]: !opt[k] })}
+                        />
+                        {
+                          [
+                            "Monday holiday",
+                            "Monday offices closed",
+                            "Submission rejected",
+                            "Miss Monday slot",
+                            "Step-free travel only",
+                            "Missing prerequisite",
+                          ][i]
+                        }
+                      </label>
+                    ))}
+                  </div>
+                </>
               )}
-              <div className="row">
-                <button disabled={!plan} onClick={download}>
-                  Download offline plan ↓
-                </button>
-                <b>Feasibility {score}/100</b>
-              </div>
-              <p>
-                {!plan
-                  ? "A blocker sets the score to zero."
-                  : "Start at 100. Subtract 15 for estimated hours, 20 for unchecked paperwork and 10 per missed window (up to 30)."}{" "}
-                This is a planning checklist score, not a probability.
-              </p>
-              <p>
-                {result.count} of {result.total} orders and travel combinations
-                fit. Home means preparing or checking records already held.
-                Office hours, accessible rides, travel and queue times are
-                simulated. The route ends at filing, not approval.
-              </p>
-              <details>
-                <summary>Show the original route and assumptions</summary>
-                {base.events.map((e) => (
-                  <p key={e.i}>
-                    {s.tasks[e.i]} · {stamp(e.at)} to {time(e.end)} · {e.mode}
+              {tab === "Official sources" && (
+                <>
+                  <h2>{s.dept}</h2>
+                  {s.facts.map((f) => (
+                    <p key={f}>{f}</p>
+                  ))}
+                  <p>
+                    Bring or confirm:{" "}
+                    {s.docs.join(", ") ||
+                      "Check identifiers on the official portal"}
+                    . Fees: {s.fee}. Processing time not verified.
                   </p>
-                ))}
-                <p>
-                  The comparison visits both preparation counters in order.
-                  Counter 1 closes at 1 PM and counter 2 at noon. An at-home
-                  check of record 2 adds three hours for retrieval in this
-                  example, except for Udyam. Weekend counters close. The
-                  step-free ride costs ₹45 extra per trip and uses 60% of the
-                  standard travel time. {base.issues.join(". ")}
-                </p>
-              </details>
-            </>
-          )}
-          {tab === "Compare" && (
-            <>
-              <h2>Choose a route</h2>
-              <p>
-                {data
-                  ? "Compared with office-first: " +
-                    (base.km - plan.km) +
-                    " km avoided · " +
-                    (base.conflicts - plan.conflicts) +
-                    " fewer window conflicts."
-                  : "No complete comparison available."}{" "}
-                Equal results mean the same route wins multiple goals.
-              </p>
-              {modes.map((m, i) => {
-                const a = result.best[i];
-                return (
-                  <button
-                    className="event"
-                    key={i}
-                    aria-pressed={mode === i}
-                    disabled={!a}
-                    onClick={() => M(i)}
-                  >
-                    <strong>{m}</strong>
-                    {a ? (
-                      <>
-                        <span>
-                          {stamp(a.finish)} · ₹{a.cost}
-                        </span>
-                        <span>
-                          {a.visits} trips · {a.barriers} standard rides ·{" "}
-                          {a.km} km
-                        </span>
-                      </>
-                    ) : (
-                      "No route"
-                    )}
-                  </button>
-                );
-              })}
-              <p>
-                Fastest minimizes completion time. Cost and trips minimize their
-                own totals. Accessible minimizes standard rides. Deadline margin
-                penalizes each missed window by one day before comparing finish
-                times.
-              </p>
-            </>
-          )}
-          {tab === "What if?" && (
-            <>
-              <h2>Test a change</h2>
-              <p>
-                Sample week starts Monday. Use the same daily hours each day.
-                The slot applies only to an in-person final submission.
-                Rejection simulates one extra day plus 30 minutes of rework.
-              </p>
-              <div className="fields">
-                {(
-                  [
-                    "start",
-                    "end",
-                    "slot",
-                    "budget",
-                    "deadline",
-                    "travel",
-                    "km",
-                    "fare",
-                    "delay",
-                  ] as const
-                ).map((k, i) => (
-                  <label key={k}>
-                    {
-                      [
-                        "Available from",
-                        "Finish by",
-                        "Final appointment",
-                        "Travel budget ₹",
-                        "Deadline day (1–7)",
-                        "Standard travel min",
-                        "One-way km",
-                        "Standard fare ₹",
-                        "Counter 2 queue min",
-                      ][i]
-                    }
-                    <input
-                      type={i < 3 ? "time" : "number"}
-                      value={i < 3 ? clock(opt[k]) : opt[k]}
-                      onChange={(e) => {
-                        if (i < 3 && !e.target.value) return;
-                        patch({
-                          [k]:
-                            i < 3
-                              ? parseTime(e.target.value)
-                              : Math.min(
-                                  k === "deadline" ? 7 : 100000,
-                                  Math.max(
-                                    k === "deadline" ? 1 : 0,
-                                    Math.floor(+e.target.value),
-                                  ),
-                                ),
-                        });
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-              <div className="row">
-                {(
-                  [
-                    "holiday",
-                    "closed",
-                    "rejected",
-                    "missed",
-                    "stepFree",
-                    "missing",
-                  ] as const
-                ).map((k, i) => (
-                  <label key={k}>
-                    <input
-                      type="checkbox"
-                      checked={opt[k]}
-                      onChange={() => patch({ [k]: !opt[k] })}
-                    />
-                    {
-                      [
-                        "Monday holiday",
-                        "Monday offices closed",
-                        "Submission rejected",
-                        "Miss Monday slot",
-                        "Step-free travel only",
-                        "Missing prerequisite",
-                      ][i]
-                    }
-                  </label>
-                ))}
-              </div>
-            </>
-          )}
-          {tab === "Official sources" && (
-            <>
-              <h2>{s.dept}</h2>
-              {s.facts.map((f) => (
-                <p key={f}>{f}</p>
-              ))}
-              <p>
-                Bring or confirm:{" "}
-                {s.docs.join(", ") ||
-                  "Check identifiers on the official portal"}
-                . Fees: {s.fee}. Processing time not verified.
-              </p>
-              <a href={s.url} target="_blank" rel="noreferrer">
-                Open official requirements ↗
-              </a>
-              {id === 2 && (
-                <a href="https://ts.meeseva.telangana.gov.in/TSDeptPortal/UserInterface/Services.html">
-                  {" "}
-                  · MeeSeva list ↗
-                </a>
+                  <a href={s.url} target="_blank" rel="noreferrer">
+                    Open official requirements ↗
+                  </a>
+                  {id === 2 && (
+                    <a href="https://ts.meeseva.telangana.gov.in/TSDeptPortal/UserInterface/Services.html">
+                      {" "}
+                      · MeeSeva list ↗
+                    </a>
+                  )}
+                  <p>
+                    Reviewed {reviewed}.{" "}
+                    {Date.now() - Date.parse(reviewed) > 90 * 86400000
+                      ? "Older than 90 days. Recheck before relying on it."
+                      : ""}{" "}
+                    This is a partial snapshot. Confirm appointments,
+                    exceptions, holidays and current rules directly.
+                  </p>
+                </>
               )}
-              <p>
-                Reviewed {reviewed}.{" "}
-                {Date.now() - Date.parse(reviewed) > 90 * 86400000
-                  ? "Older than 90 days. Recheck before relying on it."
-                  : ""}{" "}
-                This is a partial snapshot. Confirm appointments, exceptions,
-                holidays and current rules directly.
-              </p>
-            </>
-          )}
-        </section>
+            </section>
+          </>
+        )}
       </main>
     </div>
   );

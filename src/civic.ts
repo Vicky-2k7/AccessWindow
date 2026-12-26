@@ -119,7 +119,47 @@ const split = (s: string) =>
 const train = services.map((s) => s.examples.flatMap(split)),
   vocab = new Set(train.flat());
 export function classify(q: string) {
-  const terms = split(q).filter((t) => vocab.has(t));
+  const normalized = q
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[-_]/g, " ")
+    .replace(/\bschol[ae]r\s*ship(s)?\b/g, "scholarship")
+    .replace(/\blicen[cs]e(s)?\b/g, "licence")
+    .replace(/\binc[o0]me\b/g, "income");
+  const signals = [
+    /\b(scholarship|epass|post matric|tuition|financial aid|fee reimbursement)\b|వేతనం|స్కాలర్|छात्रवृत्ति|स्कॉलरशिप/,
+    /\b(dl|driving|driver|licence)\b|డ్రైవింగ్|లైసెన్స్|लाइसेंस|ड्राइविंग/,
+    /\b(income|earnings|salary)\b|ఆదాయ|आय\s*प्रमाण/,
+    /\b(udyam|msme|small business|micro enterprise|register (a |my )?business)\b|వ్యాపారం|उद्योग|व्यापार/,
+  ].map((pattern) => pattern.test(normalized));
+  if (
+    /\b(birth|death|caste|marriage|domicile|residence) certificate\b|\bpassport\b/.test(
+      normalized,
+    ) &&
+    !signals[0]
+  )
+    return -1;
+  if (
+    signals[1] &&
+    /\b(renew|renewal|new|first|learner|international)\b/.test(normalized) &&
+    !/lost|damaged|duplicate/.test(normalized)
+  )
+    return -1;
+  if (signals[0] && signals[2] && !signals[1] && !signals[3]) {
+    if (
+      /income (certificate|proof) for (a |my )?(scholarship|epass)/.test(
+        normalized,
+      )
+    )
+      return 2;
+    if (
+      /(scholarship|epass).*\b(with|using|without)\b.*income/.test(normalized)
+    )
+      return 0;
+    return -1;
+  }
+  if (signals.filter(Boolean).length !== 1) return -1;
+  const terms = split(normalized).filter((t) => vocab.has(t));
   if (!terms.length) return -1;
   const scores = train.map((doc) =>
     terms.reduce(
@@ -131,6 +171,7 @@ export function classify(q: string) {
       0,
     ),
   );
+  scores[signals.indexOf(true)] += Math.log(64);
   const high = Math.max(...scores);
   return scores.filter((s) => high - s < 0.15).length === 1
     ? scores.indexOf(high)

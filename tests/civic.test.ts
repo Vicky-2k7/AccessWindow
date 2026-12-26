@@ -76,3 +76,21 @@ test("document warnings and limited eligibility", () => {
   assert.match(assess(1, "yes"), /^Eligible/);
   assert.match(assess(0, "no"), /not satisfied/);
 });
+test("typed variants and ambiguous goals", () => {
+  for (const [q, id] of Object.entries({
+    "I need a caste certificate": -1,
+    "I want to apply for scholarship with income certificate": 0,
+    "An income certificate for my scholarship": 2,
+    "passport lost": -1,
+    "new driving licence": -1,
+    "lost DL": 1,
+    "school scholarship": 0,
+    "birth certificate": -1,
+    "I need a certificate": -1,
+    "register my business": 3,
+    "Post-matric scholarship": 0,
+    "ఆదాయ ధృవీకరణ పత్రం": 2,
+    "आय प्रमाण पत्र": 2,
+  }))
+    assert.equal(classify(q), id, q);
+});

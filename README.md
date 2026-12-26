@@ -2,7 +2,7 @@
 
 Vibe-A-Thon 2026 • CivicTech • Original problem statement
 
-[Public source](https://github.com/Vicky-2k7/AccessWindow) · Vercel production URL pending verification.
+[Public source](https://github.com/Vicky-2k7/AccessWindow) · [Live demo](https://access-window.vercel.app/)
 
 ## Why this exists
 
@@ -67,7 +67,7 @@ Use npm run dev for development. Vercel should import the repository root as Vit
 
 ## Validation and limits
 
-14 automated cases passed in Node, including calendar constraints, graph errors, model fallback, document warnings and eligibility screening. Chromium checks covered four goals, source links, delay, comparison, budget-related planning logic in unit tests, missing paperwork, local English image OCR on a synthetic certificate, text input, analytics, download, navigation languages, mobile overflow and the custom route. The standalone build was checked separately. The native generative model, microphone, screen reader experience, real appointments, real-world savings and live deployment remain unverified.
+15 automated cases passed in Node, including calendar constraints, graph errors, model fallback, document warnings and eligibility screening. Chromium checks covered four goals, source links, delay, comparison, budget-related planning logic in unit tests, missing paperwork, local English image OCR on a synthetic certificate, text input, analytics, download, navigation languages, mobile overflow and the custom route. The standalone build was checked separately. The native generative model, microphone, screen reader experience, real appointments, real-world savings and full translations remain unverified.
 
 The four curated services have partial guidance. Screening checks a single condition and cannot decide full eligibility. Language support covers goal terms, introductory guidance and navigation. Detail text remains English. Dates, holiday switches and accessibility features describe simulations. Next steps include reviewed translations, a broader evaluation set, validated processing calendars, department-approved accessible route data and usability testing with citizens.
 ## Vibe Log
@@ -91,3 +91,4 @@ The code was generated with AI assistance. The participant should review and und
 - Asked ChatGPT to identify which claims a judge could verify directly. Replaced the default mock action with a trained local intent model and reviewed sources. Retained the manual builder.
 - Separated ranked alternatives and deterministic screening from optional model output. Checked conflict arithmetic and impossible cases.
 - Added local OCR, temporary field checks, synthetic service metrics, low-data controls and browser tests. Inspected the interface and verified an expired synthetic document.
+- Typed-goal review: added service scope checks, visible results on repeated checks and removal of stale routes for unsupported inputs. Browser tests type all four examples and check both Enter and click.

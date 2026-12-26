@@ -12,7 +12,30 @@ try {
   await p.goto(process.argv[2] || "http://127.0.0.1:4199");
   const btn = (t) =>
     p.getByRole("button", { name: t, exact: true }).first().click();
-  await btn("Check with AI →");
+  const field = p.getByLabel("Public service goal");
+  for (const [q, result] of [
+    ["I need a caste certificate", ""],
+    ["I lost my driving licence", "Duplicate driving licence"],
+    ["I need an income certificate", "Income certificate"],
+    ["I need a passport", ""],
+    ["I need to register a small business", "Udyam registration"],
+    [
+      "I want to apply for an educational scholarship",
+      "Post-matric scholarship",
+    ],
+  ]) {
+    await field.fill("");
+    await field.pressSequentially(q);
+    await btn("Check with AI →");
+    if (result)
+      assert.ok((await p.locator("#checked").innerText()).includes(result));
+    else {
+      await p.getByRole("alert").waitFor();
+      assert.equal(await p.locator(".summary").count(), 0);
+    }
+  }
+  await field.press("Enter");
+  await p.getByText(/Check 5 complete/).waitFor();
   await p
     .getByText(/Naive Bayes/)
     .first()
